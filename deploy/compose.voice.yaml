@@ -1,0 +1,55 @@
+# Companion speech stack for the unified_voice Agent Zero plugin.
+#
+# Deploy alongside any Docker-based Agent Zero instance:
+#   docker compose -f compose.voice.yaml up -d --build
+#
+# Then in the plugin settings (or config.json):
+#   tts_provider: remote_pockettts,  tts_endpoint: http://<host>:8001
+#   stt_provider: remote_parakeet,   stt_endpoint: http://<host>:8004
+#
+# PocketTTS runs on CPU anywhere. Parakeet uses Vulkan GPU acceleration
+# when /dev/dri is passed (see the gpu profile) and falls back to CPU
+# otherwise; first boot downloads the Q8 model (~1 GB) into the volume.
+
+name: unified-voice
+
+services:
+  pocket-tts:
+    image: ${POCKET_TTS_IMAGE:-unified-voice/pocket-tts:2.1.0-int8}
+    build:
+      context: ./pocket-tts
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    ports:
+      - "${POCKET_TTS_PORT:-8001}:8001"
+    volumes:
+      - pocket-tts-cache:/data/hf
+      - ${POCKET_TTS_VOICES_DIR:-./voices}:/models/voices:ro
+    mem_limit: 2g
+
+  parakeet:
+    image: ${PARAKEET_IMAGE:-unified-voice/parakeet:0.6b-q8}
+    build:
+      context: ./parakeet
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    ports:
+      - "${PARAKEET_PORT:-8004}:8004"
+    volumes:
+      - parakeet-models:/models
+    # GPU acceleration (Vulkan): uncomment when /dev/dri exists on the host.
+    #devices:
+    #  - /dev/dri:/dev/dri
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8004"
+      PARAKEET_MODEL_PATH: /models/parakeet-unified-en-0.6b-Q8_0.gguf
+      PARAKEET_BACKEND: ${PARAKEET_BACKEND:-auto}
+      PARAKEET_THREADS: ${PARAKEET_THREADS:-8}
+    mem_limit: ${PARAKEET_MEM_LIMIT:-4g}
+
+volumes:
+  pocket-tts-cache:
+  parakeet-models:

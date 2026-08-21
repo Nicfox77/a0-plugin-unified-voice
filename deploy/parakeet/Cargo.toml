@@ -1,0 +1,18 @@
+[package]
+name = "parakeet-http-worker"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "=0.22.1"
+serde = { version = "=1.0.219", features = ["derive"] }
+serde_json = "=1.0.143"
+transcribe-cpp = { version = "=0.1.2", default-features = false, features = ["vulkan"] }
+# transcribe-cpp 0.1.2 declares a semver-compatible sys dependency. Pin the
+# native source too so a later sys crate cannot silently change the C++ engine.
+transcribe-cpp-sys = { version = "=0.1.2", default-features = false, features = ["vulkan"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

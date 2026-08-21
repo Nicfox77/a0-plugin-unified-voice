@@ -1,0 +1,11 @@
+name: unified_voice
+title: Unified Voice
+description: >
+  Full-duplex-style live calls for Agent Zero with streaming speech, CPU
+  semantic endpointing, staged interruption, and local or cloud providers.
+version: 3.0.0
+always_enabled: false
+settings_sections:
+  - agent
+per_project_config: false
+per_agent_config: false

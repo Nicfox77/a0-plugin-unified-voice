@@ -1,0 +1,49 @@
+# Speech stack with local and cloud provider support.
+tts_enabled: true
+tts_provider: "pocket_tts"       # pocket_tts (local) or minimax (cloud)
+tts_endpoint: "http://127.0.0.1:8001" # used by remote_pockettts
+tts_minimax_voice_id: "male-qn-qingse"
+tts_minimax_model: "speech-2.8-hd"  # speech-2.8-hd (expressive) or speech-2.8-turbo (fast)
+tts_minimax_emotion: ""          # "", happy, sad, angry, fearful, disgusted, surprised
+tts_minimax_speed: 1.0           # 0.5-2.0, lower = more expressive
+tts_minimax_pitch: 0             # -12 to 12
+tts_minimax_vol: 1.0             # 0-10
+tts_voice_path: ""
+tts_quantize: true
+tts_temp: 0.8
+tts_eos_threshold: -4.0
+tts_lsd_decode_steps: 1
+tts_frames_after_eos: 8
+tts_request_timeout_s: 120.0
+tts_chunk_mode: "paragraph"
+tts_first_chunk_chars: 220
+tts_normalize_text: true
+tts_strip_markdown: true
+stt_enabled: true
+stt_provider: "parakeet"         # parakeet (local), remote_parakeet, soniox, xai
+stt_endpoint: ""                 # e.g. http://host:8004 for remote_parakeet
+soniox_api_key: ""
+stt_threads: "auto"
+stt_language: "en"
+stt_model_path: ""
+stt_hotwords_path: ""
+stt_hotwords_score: 1.5
+endpoint_extend_grace_ms: 350
+vad_silence_timeout_ms: 700
+vad_min_speech_ms: 300
+vad_preroll_ms: 1500
+vad_energy_threshold: 0.015
+vad_neural_enabled: true
+vad_speech_probability: 0.5
+vad_negative_probability: 0.35
+smart_turn_enabled: true
+smart_turn_threshold: 0.5
+smart_turn_prewarm: true
+barge_in_duck_gain: 0.18
+barge_in_commit_ms: 850
+barge_in_short_silence_ms: 320
+speaker_matching_enabled: false
+speaker_active_profile: ""
+speaker_threshold: 0.65
+speaker_min_seconds: 0.9
+speaker_profiles_dir: ""

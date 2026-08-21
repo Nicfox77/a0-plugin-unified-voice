@@ -1,0 +1,690 @@
+<html>
+<head>
+  <title>Unified Voice</title>
+  <style>
+    /* Scoped styles for unified_voice config — uses framework CSS variables */
+    .uv-number-group {
+      display: flex;
+      gap: var(--spacing-sm);
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .uv-number-group label {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-xs);
+      font-size: var(--font-size-small);
+      color: var(--color-text);
+      opacity: 0.8;
+      white-space: nowrap;
+    }
+    .uv-number-group input[type="number"] {
+      width: 72px;
+      min-width: 72px;
+    }
+    .uv-inline-row {
+      display: flex;
+      gap: var(--spacing-sm);
+      align-items: center;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .uv-inline-row > input,
+    .uv-inline-row > select {
+      flex: 1 1 auto;
+      min-width: 120px;
+    }
+    .uv-inline-row > .btn {
+      flex: 0 0 auto;
+    }
+
+    /* Dictionary chip UI */
+    .dict-field .field-control {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--spacing-sm);
+    }
+    .dict-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--spacing-xs);
+      min-height: 2.5rem;
+      padding: var(--spacing-sm);
+      border: 1px solid var(--color-border);
+      border-radius: var(--border-radius-sm);
+      background: var(--color-background);
+      align-items: flex-start;
+      align-content: flex-start;
+    }
+    .dict-chips:empty::before {
+      content: "No dictionary terms yet — add one below.";
+      color: var(--color-text);
+      opacity: 0.5;
+      font-size: var(--font-size-small);
+    }
+    .dict-chip-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+      align-items: flex-start;
+    }
+    .dict-chip-row {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-xs);
+    }
+    .dict-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: var(--font-size-small);
+      font-weight: 500;
+      background: color-mix(in srgb, var(--color-primary) 18%, var(--color-panel));
+      color: var(--color-text);
+      border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+      white-space: nowrap;
+      line-height: 1.4;
+    }
+    .dict-chip-alias {
+      background: color-mix(in srgb, var(--color-secondary) 25%, var(--color-panel));
+      border-color: color-mix(in srgb, var(--color-secondary) 50%, transparent);
+      font-weight: 400;
+      font-size: var(--font-size-xs);
+      padding: 3px 6px;
+    }
+    .dict-chip-remove {
+      appearance: none;
+      background: none;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0 0 0 2px;
+      opacity: 0.6;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    .dict-chip-remove:hover {
+      opacity: 1;
+      color: var(--color-accent);
+    }
+    .dict-chip-expand {
+      appearance: none;
+      background: none;
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      color: var(--color-text);
+      cursor: pointer;
+      font-size: 0.7rem;
+      line-height: 1;
+      padding: 2px 5px;
+      opacity: 0.7;
+      transition: opacity 0.15s ease, border-color 0.15s ease;
+    }
+    .dict-chip-expand:hover {
+      opacity: 1;
+      border-color: var(--color-primary);
+    }
+    .dict-aliases {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      padding: var(--spacing-xs) var(--spacing-sm);
+      border-left: 2px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
+      margin-left: 4px;
+    }
+    .dict-alias-input {
+      width: 100px !important;
+      min-width: 100px;
+      font-size: var(--font-size-xs);
+      padding: 3px 6px;
+    }
+    .dict-add-row {
+      display: flex;
+      gap: var(--spacing-sm);
+      align-items: center;
+    }
+    .dict-add-row > input {
+      flex: 1 1 auto;
+    }
+    .dict-add-row > .btn {
+      flex: 0 0 auto;
+    }
+    .dict-alias-count {
+      font-size: var(--font-size-xs);
+      opacity: 0.6;
+      margin-left: 2px;
+    }
+
+    /* Status message */
+    .uv-status {
+      font-size: var(--font-size-small);
+      color: var(--color-text);
+      opacity: 0.8;
+      padding: var(--spacing-xs) 0;
+      min-height: 1.2em;
+    }
+    .uv-status.uv-status-error {
+      color: var(--color-error-text);
+      opacity: 1;
+    }
+    .uv-status.uv-status-success {
+      color: #4CAF50;
+      opacity: 1;
+    }
+
+    /* Field-control stack helpers (replaces inline style= on stacking divs) */
+    .uv-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+      width: 100%;
+    }
+    .uv-actions {
+      display: flex;
+      gap: var(--spacing-sm);
+      align-items: center;
+    }
+    .uv-dirty-note {
+      font-size: var(--font-size-xs);
+      opacity: 0.6;
+    }
+  </style>
+</head>
+<body>
+  <div x-data="unifiedVoiceConfig()" x-init="init()">
+    <template x-if="config">
+      <div class="plugin-config-page">
+        <div class="section-title">Unified Voice</div>
+        <div class="section-description">
+          Speech recognition and synthesis with local and cloud provider support.
+          Switch between local Parakeet/Pocket TTS and cloud Soniox/Minimax.
+        </div>
+
+        <!-- Provider Selection -->
+        <div class="field">
+          <div class="field-label"><div class="field-title">STT Provider</div><div class="field-description">Local or remote Parakeet, or cloud Soniox/xAI.</div></div>
+          <div class="field-control">
+            <select x-model="config.stt_provider">
+              <option value="parakeet">Parakeet (local, offline)</option>
+              <option value="remote_parakeet">Parakeet (remote Vulkan)</option>
+              <option value="soniox">Soniox (cloud, streaming)</option>
+              <option value="xai">xAI Grok (cloud)</option>
+            </select>
+          </div>
+        </div>
+        <template x-if="config.stt_provider === 'remote_parakeet'">
+          <div class="field">
+            <div class="field-label"><div class="field-title">Parakeet endpoint</div><div class="field-description">Base HTTP URL of the remote offline/streaming service.</div></div>
+            <div class="field-control"><input type="url" x-model="config.stt_endpoint" placeholder="http://host:8004"></div>
+          </div>
+        </template>
+        <div class="field">
+          <div class="field-label"><div class="field-title">TTS Provider</div><div class="field-description">Local Pocket TTS (offline, voice cloning) or cloud Minimax.</div></div>
+          <div class="field-control">
+            <select x-model="config.tts_provider">
+              <option value="pocket_tts">Pocket TTS (local, offline)</option>
+              <option value="remote_pockettts">Pocket TTS (remote service)</option>
+              <option value="minimax">Minimax (cloud)</option>
+            </select>
+          </div>
+        </div>
+        <template x-if="config.tts_provider === 'remote_pockettts'">
+          <div class="field">
+            <div class="field-label"><div class="field-title">Pocket TTS endpoint</div><div class="field-description">Base HTTP URL of the managed or companion Pocket TTS service.</div></div>
+            <div class="field-control"><input type="url" x-model="config.tts_endpoint" placeholder="http://host:8001"></div>
+          </div>
+        </template>
+
+        <template x-if="config.stt_provider === 'soniox'">
+          <div class="field">
+            <div class="field-label"><div class="field-title">Soniox API Key</div><div class="field-description">Required for cloud STT. Get from soniox.com. Leave empty to use SONIOX_API_KEY env var.</div></div>
+            <div class="field-control"><input type="password" x-model="config.soniox_api_key" placeholder="Soniox API key"></div>
+          </div>
+        </template>
+
+        <template x-if="config.tts_provider === 'minimax'">
+          <div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">MiniMax API Key</div><div class="field-description">Leave empty to use MINIMAX_API_KEY or API_KEY_MINIMAX.</div></div>
+              <div class="field-control"><input type="password" x-model="config.minimax_api_key" placeholder="MiniMax API key"></div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">MiniMax Voice</div><div class="field-description">The selected reusable voice is shared by calls and Telegram.</div></div>
+              <div class="field-control">
+                <div class="uv-inline-row">
+                  <input type="text" x-model="config.tts_minimax_voice_id">
+                  <button type="button" class="btn btn-field" @click="loadMinimaxVoices()">Refresh voices</button>
+                  <select x-show="minimaxVoices.length" x-model="config.tts_minimax_voice_id">
+                    <template x-for="voice in minimaxVoices" :key="voice.voice_id">
+                      <option :value="voice.voice_id" x-text="`${voice.voice_name || voice.voice_id} (${voice.voice_type})`"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Clone a MiniMax voice</div><div class="field-description">Upload 10 seconds–5 minutes of WAV, MP3, or M4A. The custom ID is saved as the default.</div></div>
+              <div class="field-control">
+                <div class="uv-inline-row">
+                  <input type="text" x-model="minimaxCloneId" placeholder="MyVoice001">
+                  <input type="file" accept="audio/wav,audio/mpeg,audio/mp4,.m4a" @change="cloneMinimax($event)">
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Design a MiniMax voice</div><div class="field-description">Create a reusable synthetic voice from a description.</div></div>
+              <div class="field-control">
+                <div class="uv-stack">
+                  <textarea rows="3" x-model="minimaxDesignPrompt" placeholder="Warm, calm, expressive narrator…"></textarea>
+                  <div class="uv-inline-row">
+                    <input type="text" x-model="minimaxPreviewText" placeholder="Preview text">
+                    <button type="button" class="btn btn-field" @click="designMinimax()" :disabled="busy">Design and use</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Minimax model</div><div class="field-description">HD = more expressive, Turbo = faster. HD recommended.</div></div>
+              <div class="field-control">
+                <select x-model="config.tts_minimax_model">
+                  <option value="speech-2.8-hd">speech-2.8-hd (expressive)</option>
+                  <option value="speech-2.8-turbo">speech-2.8-turbo (fast)</option>
+                  <option value="speech-02-hd">speech-02-hd (legacy)</option>
+                  <option value="speech-02-turbo">speech-02-turbo (legacy)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Emotion</div><div class="field-description">Directs the model's emotional delivery. Empty = neutral/default.</div></div>
+              <div class="field-control">
+                <select x-model="config.tts_minimax_emotion">
+                  <option value="">Default (none)</option>
+                  <option value="happy">Happy</option>
+                  <option value="sad">Sad</option>
+                  <option value="angry">Angry</option>
+                  <option value="fearful">Fearful</option>
+                  <option value="disgusted">Disgusted</option>
+                  <option value="surprised">Surprised</option>
+                  <option value="neutral">Neutral</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Voice tuning</div><div class="field-description">Speed (0.5–2.0, lower = more expressive), Pitch (−12 to +12), Volume (0–10).</div></div>
+              <div class="field-control">
+                <div class="uv-number-group">
+                  <label>Speed: <input type="number" step="0.05" min="0.5" max="2.0" x-model="config.tts_minimax_speed"></label>
+                  <label>Pitch: <input type="number" step="1" min="-12" max="12" x-model="config.tts_minimax_pitch"></label>
+                  <label>Vol: <input type="number" step="0.1" min="0" max="10" x-model="config.tts_minimax_vol"></label>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Voice modifier</div><div class="field-description">Minimax voice_modify parameters. Intensity: −100 (stronger/forceful) to +100 (softer). Timbre: −100 (fuller) to +100 (crisper). VM Pitch: −100 (deeper) to +100 (brighter). Leave blank to not use.</div></div>
+              <div class="field-control">
+                <div class="uv-number-group">
+                  <label>Intensity: <input type="number" step="1" min="-100" max="100" x-model="config.tts_minimax_intensity" placeholder="blank"></label>
+                  <label>Timbre: <input type="number" step="1" min="-100" max="100" x-model="config.tts_minimax_timbre" placeholder="blank"></label>
+                  <label>VM Pitch: <input type="number" step="1" min="-100" max="100" x-model="config.tts_minimax_voicemodify_pitch" placeholder="blank"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Offline models -->
+        <template x-if="config.stt_provider === 'parakeet' || config.tts_provider === 'pocket_tts'">
+          <div class="field">
+            <div class="field-label"><div class="field-title">Offline models</div><div class="field-description" x-text="modelStatus"></div></div>
+            <div class="field-control"><button type="button" class="btn btn-field" @click="installModels()" :disabled="busy" x-text="busy ? 'Installing…' : 'Install / verify models'"></button></div>
+          </div>
+        </template>
+
+        <!-- STT Settings -->
+        <div class="field">
+          <div class="field-label"><div class="field-title">Speech recognition</div><div class="field-description">Controls both microphone streams and uploaded audio.</div></div>
+          <div class="field-control">
+            <label class="toggle"><input type="checkbox" x-model="config.stt_enabled"><span class="toggler"></span></label>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><div class="field-title">Language hint</div><div class="field-description">Use <code>auto</code> for automatic detection.</div></div>
+          <div class="field-control"><input type="text" x-model="config.stt_language" placeholder="en"></div>
+        </div>
+
+        <!-- TTS Settings -->
+        <div class="field">
+          <div class="field-label"><div class="field-title">Speech synthesis</div><div class="field-description">Controls TTS for all voice output.</div></div>
+          <div class="field-control">
+            <label class="toggle"><input type="checkbox" x-model="config.tts_enabled"><span class="toggler"></span></label>
+          </div>
+        </div>
+
+        <!-- Pocket TTS voice selection (only when local) -->
+        <template x-if="config.tts_provider === 'pocket_tts'">
+          <div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Active voice</div><div class="field-description">Select an installed or cloned Pocket TTS voice.</div></div>
+              <div class="field-control">
+                <select x-model="config.tts_voice_path">
+                  <option value="">Pocket TTS default</option>
+                  <template x-for="voice in voices" :key="voice.path"><option :value="voice.path" x-text="voice.name"></option></template>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label"><div class="field-title">Voice cloning</div><div class="field-description">Upload audio or record at least two seconds of clear speech. Audio stays on this machine.</div></div>
+              <div class="field-control">
+                <div class="uv-stack">
+                  <div class="uv-inline-row">
+                    <input type="text" x-model="voiceName" placeholder="Voice name">
+                    <input type="file" accept="audio/*" @change="cloneFile($event)">
+                  </div>
+                  <div class="uv-inline-row">
+                    <button type="button" class="btn btn-field" @click="toggleRecording()" :disabled="busy" x-text="recording ? 'Stop and clone' : 'Record voice'"></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Dictionary (chip-based UI) -->
+        <div class="field field-full dict-field">
+          <div class="field-label">
+            <div class="field-title">Custom dictionary</div>
+            <div class="field-description">Pronunciation hints and hotwords shared by all voice entry points. Use <code>canonical =&gt; alias1, alias2</code> to auto-correct misrecognized terms.</div>
+          </div>
+          <div class="field-control">
+            <!-- Chip display area -->
+            <div class="dict-chips">
+              <template x-for="(term, idx) in dictionaryTerms" :key="idx">
+                <div class="dict-chip-group">
+                  <div class="dict-chip-row">
+                    <span class="dict-chip">
+                      <span x-text="term.canonical"></span>
+                      <button type="button" class="dict-chip-remove" @click="removeTerm(idx)" title="Remove term">&times;</button>
+                    </span>
+                    <template x-if="term.aliases.length > 0">
+                      <button type="button" class="dict-chip-expand" @click="term.expanded = !term.expanded" x-text="term.expanded ? '\u25BE' : '\u25B8'" :title="term.expanded ? 'Collapse aliases' : 'Expand aliases'"></button>
+                    </template>
+                    <template x-if="term.aliases.length > 0">
+                      <span class="dict-alias-count" x-text="term.aliases.length + ' alias' + (term.aliases.length > 1 ? 'es' : '')"></span>
+                    </template>
+                  </div>
+                  <template x-if="term.expanded">
+                    <div class="dict-aliases">
+                      <template x-for="(alias, aIdx) in term.aliases" :key="aIdx">
+                        <span class="dict-chip dict-chip-alias">
+                          <span x-text="alias"></span>
+                          <button type="button" class="dict-chip-remove" @click="removeAlias(idx, aIdx)" title="Remove alias">&times;</button>
+                        </span>
+                      </template>
+                      <input type="text" class="dict-alias-input" placeholder="Add alias…" @keydown.enter.prevent="addAlias(idx, $event.target.value); $event.target.value = ''">
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+            <!-- Add new term -->
+            <div class="dict-add-row">
+              <input type="text" x-model="newTerm" placeholder="Add term or 'canonical =&gt; alias1, alias2'" @keydown.enter.prevent="addTerm()">
+              <button type="button" class="btn btn-field" @click="addTerm()">Add</button>
+            </div>
+            <!-- Save button -->
+            <div class="uv-actions">
+              <button type="button" class="btn btn-field" @click="saveDictionary()">Save dictionary</button>
+              <span x-show="dictDirty" class="uv-dirty-note">Unsaved changes</span>
+            </div>
+            <!-- Hidden textarea for sync/fallback -->
+            <textarea x-show="false" x-model="dictionaryText"></textarea>
+          </div>
+        </div>
+
+        <div class="section-title">Live call behavior</div>
+        <div class="field">
+          <div class="field-label"><div class="field-title">Noise-resistant speech detection</div><div class="field-description">Use the managed Silero speech model instead of relying only on microphone energy.</div></div>
+          <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.vad_neural_enabled"><span class="toggler"></span></label></div>
+        </div>
+        <div class="field">
+          <div class="field-label"><div class="field-title">Semantic turn detection</div><div class="field-description">Use the small CPU Smart Turn model after silence to distinguish a pause from a completed thought.</div></div>
+          <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.smart_turn_enabled"><span class="toggler"></span></label></div>
+        </div>
+        <div class="field" x-show="config.vad_neural_enabled">
+          <div class="field-label"><div class="field-title">Speech probability</div><div class="field-description">Start and release thresholds. Raise Start if steady noise is treated as speech; Release should remain lower for hysteresis.</div></div>
+          <div class="field-control uv-number-group">
+            <label>Start <input type="number" min="0.05" max="0.95" step="0.05" x-model.number="config.vad_speech_probability"></label>
+            <label>Release <input type="number" min="0.01" max="0.90" step="0.05" x-model.number="config.vad_negative_probability"></label>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><div class="field-title">Turn and interruption timing</div><div class="field-description">Opening pre-roll, silence endpoint, minimum speech, and confirmed-speech interruption thresholds in milliseconds.</div></div>
+          <div class="field-control uv-number-group">
+            <label>Pre-roll <input type="number" min="250" max="3000" step="50" x-model.number="config.vad_preroll_ms"></label>
+            <label>Silence <input type="number" min="100" max="5000" step="50" x-model.number="config.vad_silence_timeout_ms"></label>
+            <label>Minimum <input type="number" min="50" max="2000" step="50" x-model.number="config.vad_min_speech_ms"></label>
+            <label>Interrupt <input type="number" min="250" max="2500" step="50" x-model.number="config.barge_in_commit_ms"></label>
+          </div>
+        </div>
+
+        <!-- Speaker matching -->
+        <div class="field">
+          <div class="field-label"><div class="field-title">Speaker matching (optional)</div><div class="field-description">Disabled by default so uncertain matching never discards speech.</div></div>
+          <div class="field-control">
+            <label class="toggle"><input type="checkbox" x-model="config.speaker_matching_enabled"><span class="toggler"></span></label>
+          </div>
+        </div>
+
+        <!-- Status message -->
+        <div class="uv-status" :class="{ 'uv-status-error': message.startsWith('Error') || message.includes('fail') || message.includes('Enter a'), 'uv-status-success': message.includes('saved') || message.includes('ready') || message.includes('Cloned') || message.includes('Selected') }" x-show="message" x-text="message"></div>
+      </div>
+    </template>
+  </div>
+
+  <script>
+  function unifiedVoiceConfig() {
+    return {
+      voices: [], minimaxVoices: [], dictionaryTerms: [], dictionaryText: '', newTerm: '', dictDirty: false,
+      modelStatus: 'Checking local assets…',
+      voiceName: '', busy: false, recording: false, recorder: null, stream: null,
+      chunks: [], message: '', minimaxCloneId: '', minimaxDesignPrompt: '', minimaxPreviewText: 'Hello! This is a preview of my new voice.',
+      async init() {
+        await Promise.all([this.loadModels(), this.loadVoices(), this.loadDictionary()]);
+      },
+      async post(path, payload) {
+        const { fetchApi } = await import('/js/api.js');
+        const response = await fetchApi(`/plugins/unified_voice/${path}`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload || {})
+        });
+        const text = await response.text();
+        let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (_) { data = {error: text}; }
+        if (!response.ok || data.ok === false) throw new Error(data.error || text || `Request failed (${response.status})`);
+        return data;
+      },
+      async loadModels() {
+        try {
+          const data = await this.post('model_assets', {action: 'status'});
+          const rows = Object.values(data.models || {});
+          this.modelStatus = rows.length ? `${rows.filter(v => v.installed).length}/${rows.length} installed locally` : 'Pocket TTS installs with the runtime; Parakeet asset not checked';
+        } catch (error) { this.modelStatus = error.message; }
+      },
+      async installModels() {
+        this.busy = true; this.message = '';
+        try { await this.post('model_assets', {action: 'install'}); await this.loadModels(); this.message = 'Offline models ready.'; }
+        catch (error) { this.message = error.message; }
+        finally { this.busy = false; }
+      },
+      async loadVoices() {
+        try {
+          const data = await this.post('voices', {action: 'list'});
+          this.voices = data.voices || [];
+          if (data.active_voice && !this.config.tts_voice_path) this.config.tts_voice_path = data.active_voice;
+        } catch (error) { this.message = error.message; }
+      },
+      async loadDictionary() {
+        try {
+          const data = await this.post('dictionary', {action: 'get'});
+          this.dictionaryTerms = (data.terms || []).map(t => this.parseTerm(t));
+          this.syncDictionaryText();
+          this.dictDirty = false;
+        }
+        catch (error) { this.message = error.message; }
+      },
+      async loadMinimaxVoices() {
+        try {
+          const data = await this.post('voices', {action: 'minimax_list'});
+          this.minimaxVoices = data.voices || [];
+        }
+        catch (error) { this.message = error.message; }
+      },
+      async cloneMinimax(event) {
+        const file = event.target.files && event.target.files[0]; if (!file) return;
+        if (!this.minimaxCloneId.trim()) { this.message = 'Enter a custom MiniMax voice ID first.'; event.target.value = ''; return; }
+        this.busy = true;
+        try { const audio = await this.blobBase64(file); const data = await this.post('voices', {action: 'minimax_clone_upload', voice_id: this.minimaxCloneId.trim(), audio_base64: audio, filename: file.name, set_default: true}); this.config.tts_minimax_voice_id = data.voice_id; this.message = `Cloned and selected ${data.voice_id}.`; await this.loadMinimaxVoices(); }
+        catch (error) { this.message = error.message; } finally { this.busy = false; event.target.value = ''; }
+      },
+      async designMinimax() {
+        this.busy = true;
+        try { const data = await this.post('voices', {action: 'minimax_design', prompt: this.minimaxDesignPrompt, preview_text: this.minimaxPreviewText, set_default: true}); this.config.tts_minimax_voice_id = data.voice_id; this.message = `Designed and selected ${data.voice_id}.`; await this.loadMinimaxVoices(); }
+        catch (error) { this.message = error.message; } finally { this.busy = false; }
+      },
+      async blobBase64(blob) {
+        const bytes = new Uint8Array(await blob.arrayBuffer()); let raw = ''; const size = 0x8000;
+        for (let i = 0; i < bytes.length; i += size) raw += String.fromCharCode(...bytes.subarray(i, i + size));
+        return btoa(raw);
+      },
+      /* Dictionary term parsing — supports 'canonical => alias1, alias2' and 'canonical = alias1, alias2' */
+      parseTerm(raw) {
+        const text = String(raw || '').trim();
+        let sep = null, idx = text.indexOf('=>');
+        if (idx !== -1) sep = '=>';
+        else { idx = text.indexOf('='); if (idx !== -1) sep = '='; }
+        if (sep) {
+          const canonical = text.slice(0, idx).trim();
+          const aliases = text.slice(idx + sep.length).split(/[,|]/).map(s => s.trim()).filter(Boolean);
+          return { canonical: canonical || text, aliases, raw: text, expanded: false };
+        }
+        return { canonical: text, aliases: [], raw: text, expanded: false };
+      },
+      serializeTerm(term) {
+        if (term.aliases.length > 0) return `${term.canonical} => ${term.aliases.join(', ')}`;
+        return term.canonical;
+      },
+      syncDictionaryText() {
+        this.dictionaryText = this.dictionaryTerms.map(t => this.serializeTerm(t)).join('\n');
+      },
+      addTerm() {
+        const value = (this.newTerm || '').trim();
+        if (!value) return;
+        const term = this.parseTerm(value);
+        if (this.dictionaryTerms.some(t => t.canonical.toLowerCase() === term.canonical.toLowerCase())) {
+          this.message = `"${term.canonical}" is already in the dictionary.`;
+          return;
+        }
+        this.dictionaryTerms.push(term);
+        this.newTerm = '';
+        this.syncDictionaryText();
+        this.dictDirty = true;
+        this.message = '';
+      },
+      removeTerm(index) {
+        this.dictionaryTerms.splice(index, 1);
+        this.syncDictionaryText();
+        this.dictDirty = true;
+      },
+      addAlias(termIndex, alias) {
+        alias = (alias || '').trim();
+        if (!alias) return;
+        const term = this.dictionaryTerms[termIndex];
+        if (!term) return;
+        if (term.aliases.some(a => a.toLowerCase() === alias.toLowerCase())) return;
+        term.aliases.push(alias);
+        this.syncDictionaryText();
+        this.dictDirty = true;
+      },
+      removeAlias(termIndex, aliasIndex) {
+        const term = this.dictionaryTerms[termIndex];
+        if (!term) return;
+        term.aliases.splice(aliasIndex, 1);
+        this.syncDictionaryText();
+        this.dictDirty = true;
+      },
+      async saveDictionary() {
+        this.syncDictionaryText();
+        this.busy = true;
+        try {
+          const data = await this.post('dictionary', {action: 'save', terms: this.dictionaryText});
+          this.dictionaryTerms = (data.terms || []).map(t => this.parseTerm(t));
+          this.syncDictionaryText();
+          this.dictDirty = false;
+          this.message = 'Dictionary saved.';
+        }
+        catch (error) { this.message = error.message; }
+        finally { this.busy = false; }
+      },
+      async cloneFile(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        await this.cloneBlob(file, file.name);
+        event.target.value = '';
+      },
+      async toggleRecording() {
+        if (this.recording) {
+          this.recorder.stop(); this.recording = false;
+          return;
+        }
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({audio: true});
+          this.chunks = [];
+          this.recorder = new MediaRecorder(this.stream);
+          this.recorder.ondataavailable = event => { if (event.data.size) this.chunks.push(event.data); };
+          this.recorder.onstop = async () => {
+            this.stream.getTracks().forEach(track => track.stop());
+            await this.cloneBlob(new Blob(this.chunks, {type: this.recorder.mimeType}), 'recording');
+          };
+          this.recorder.start(); this.recording = true; this.message = 'Recording…';
+        } catch (error) { this.message = error.message; }
+      },
+      async cloneBlob(blob, label) {
+        if (!this.voiceName.trim()) { this.message = 'Enter a voice name first.'; return; }
+        this.busy = true;
+        try {
+          const wav = await this.toWav(blob);
+          const data = await this.post('voices', {action: 'clone_upload', name: this.voiceName.trim(), wav_base64: wav, label, set_default: true});
+          this.voices = data.voices || this.voices;
+          this.config.tts_voice_path = data.active_voice || (data.voice && data.voice.path) || '';
+          this.message = `Cloned ${this.voiceName.trim()}.`;
+        } catch (error) { this.message = error.message; }
+        finally { this.busy = false; }
+      },
+      async toWav(blob) {
+        const context = new AudioContext();
+        try {
+          const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+          const rate = 24000, length = Math.ceil(buffer.duration * rate), mono = new Float32Array(length);
+          for (let i = 0; i < length; i++) {
+            const sourceIndex = Math.min(buffer.length - 1, Math.floor(i * buffer.sampleRate / rate));
+            let sample = 0; for (let channel = 0; channel < buffer.numberOfChannels; channel++) sample += buffer.getChannelData(channel)[sourceIndex];
+            mono[i] = sample / buffer.numberOfChannels;
+          }
+          const bytes = new ArrayBuffer(44 + mono.length * 2), view = new DataView(bytes);
+          const word = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+          word(0, 'RIFF'); view.setUint32(4, 36 + mono.length * 2, true); word(8, 'WAVE'); word(12, 'fmt ');
+          view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
+          view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); word(36, 'data'); view.setUint32(40, mono.length * 2, true);
+          mono.forEach((sample, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * (sample < 0 ? 32768 : 32767), true));
+          const binary = new Uint8Array(bytes); let raw = ''; const size = 0x8000;
+          for (let i = 0; i < binary.length; i += size) raw += String.fromCharCode(...binary.subarray(i, i + size));
+          return btoa(raw);
+        } finally { await context.close(); }
+      }
+    };
+  }
+  </script>
+</body>
+</html>
