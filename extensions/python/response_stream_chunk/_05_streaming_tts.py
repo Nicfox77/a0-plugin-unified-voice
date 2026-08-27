@@ -65,7 +65,7 @@ class StreamingTTS(Extension):
 
         # Check if this is a Telegram context
         try:
-            from usr.plugins._telegram_integration.helpers.constants import CTX_TG_BOT
+            from plugins._telegram_integration.helpers.constants import CTX_TG_BOT
             if not context.data.get(CTX_TG_BOT):
                 return
         except ImportError:
@@ -154,8 +154,8 @@ class StreamingTTS(Extension):
         if per_chat is not None:
             return bool(per_chat)
         try:
-            from usr.plugins._telegram_integration.helpers.tts_state import get_tts_enabled
-            from usr.plugins._telegram_integration.helpers.constants import CTX_TG_CHAT_ID
+            from usr.plugins.unified_voice.helpers.tts_state import get_tts_enabled
+            from plugins._telegram_integration.helpers.constants import CTX_TG_CHAT_ID
             chat_id = context.data.get(CTX_TG_CHAT_ID)
             if chat_id is not None:
                 per_chat = get_tts_enabled(int(chat_id))

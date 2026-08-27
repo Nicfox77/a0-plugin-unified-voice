@@ -43,7 +43,7 @@ def _load_helper(name: str):
     return module
 
 try:
-    from usr.plugins._telegram_integration.helpers.constants import (
+    from plugins._telegram_integration.helpers.constants import (
         CTX_TG_BOT,
         CTX_TG_CHAT_ID,
         CTX_TG_ATTACHMENTS,
@@ -197,7 +197,7 @@ class TtsResponse(Extension):
         """Delete previous TTS audio messages."""
         prev_ids = None
         try:
-            from usr.plugins._telegram_integration.helpers.tts_msg_ids import get_last_tts_msg_ids
+            from usr.plugins.unified_voice.helpers.tts_msg_ids import get_last_tts_msg_ids
             prev_ids = get_last_tts_msg_ids(chat_id_int)
         except Exception:
             pass
@@ -210,7 +210,7 @@ class TtsResponse(Extension):
             return
 
         try:
-            from usr.plugins._telegram_integration.helpers.bot_manager import get_bot
+            from plugins._telegram_integration.helpers.bot_manager import get_bot
             instance = get_bot(bot_name)
             if instance:
                 async with _temp_bot(instance.bot.token) as bot:
@@ -219,7 +219,7 @@ class TtsResponse(Extension):
                             await bot.delete_message(chat_id=chat_id_int, message_id=msg_id)
                         except Exception:
                             pass
-                from usr.plugins._telegram_integration.helpers.tts_msg_ids import clear_last_tts_msg_ids
+                from usr.plugins.unified_voice.helpers.tts_msg_ids import clear_last_tts_msg_ids
                 clear_last_tts_msg_ids(chat_id_int)
         except Exception:
             pass
