@@ -22,6 +22,13 @@ class UnifiedVoiceOutputProcessor extends AudioWorkletProcessor {
       } else if (message.type === "gain") {
         this.targetGain = Math.max(0, Math.min(1, Number(message.value ?? 1)));
         this.paused = Boolean(message.paused);
+        if (this.paused) {
+          this.reportProgress();
+          this.port.postMessage({
+            type: "checkpoint",
+            checkpointId: message.checkpointId,
+          });
+        }
       } else if (message.type === "reset") {
         this.queue = [];
         this.playedByChunk.clear();
@@ -30,6 +37,18 @@ class UnifiedVoiceOutputProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "idle" });
       }
     };
+  }
+
+  reportProgress() {
+    for (const [key, playedSamples] of this.playedByChunk.entries()) {
+      const split = key.indexOf(":");
+      this.port.postMessage({
+        type: "progress",
+        generation: Number(key.slice(0, split)),
+        chunkId: Number(key.slice(split + 1)),
+        playedSamples,
+      });
+    }
   }
 
   process(_inputs, outputs) {

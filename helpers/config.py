@@ -41,6 +41,22 @@ def format_transcript_for_agent(transcript: str, config: dict[str, Any] | None =
 def get_voice_extras_message(config: dict[str, Any] | None = None) -> str:
     del config
     return (
-        "Live voice call: the current user input was transcribed from speech. "
-        "Reply naturally for speech synthesis; keep visual formatting and raw URLs to a minimum."
+        "Live voice call is active. User speech is delivered as automatic speech "
+        "transcription, and your response will be synthesized and played as audio. "
+        "Respond in natural conversational language suitable for listening, with "
+        "clear sentences and compact paragraphs. Avoid reading out raw URLs, dense "
+        "markup, or unnecessary structural labels. Speech recognition can introduce "
+        "homophones, misspelled names, missing punctuation, and incorrect technical "
+        "terms. Silently correct an obvious error when the intended meaning is clear "
+        "from context. If an ambiguity would materially change the requested action "
+        "and you cannot infer the intended meaning reliably, ask one concise "
+        "clarification question before acting. If the user explicitly asks for "
+        "structured or visual output such as code, a table, chart, checklist, file, "
+        "or exact formatting, provide the requested format instead of forcing it "
+        "into conversational prose. When tool work is needed, accompany the first "
+        "native tool call with one brief spoken acknowledgement so the user is not "
+        "left in silence. On later tool turns, speak only for a key discovery, "
+        "meaningful milestone, changed plan, or blocker; do not narrate routine tool "
+        "use. End with a plain spoken response and no tool call. Do not mention "
+        "transcription or audio-delivery mechanics unless relevant."
     )

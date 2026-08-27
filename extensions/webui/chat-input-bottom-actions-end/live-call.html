@@ -15,7 +15,7 @@
   <template x-teleport="body">
     <div class="uv-call-backdrop" x-show="$store.unifiedVoice.open" x-cloak
       @keydown.escape.window="if (!$store.unifiedVoice.connected) $store.unifiedVoice.open = false">
-      <section class="uv-call-surface" role="dialog" aria-modal="true" aria-label="Live call">
+      <section class="uv-call-surface" role="region" aria-label="Live call">
         <header class="uv-call-head">
           <div><div class="uv-call-title">Main voice call</div><div class="uv-call-meta" x-text="$store.unifiedVoice.elapsed"></div></div>
           <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>

@@ -34,7 +34,7 @@ from usr.plugins.unified_voice.helpers.vad import (
     VAD_SILENCE_MS, VAD_MIN_SPEECH_MS,
     STREAMING_EARLY_ENDPOINT_MS, VoiceActivityDetector, update_start_evidence,
 )
-from usr.plugins.unified_voice.helpers.delivery import DeliveryLedger
+from usr.plugins.unified_voice.helpers.delivery import DeliveryLedger, resolve_heard_turns
 from usr.plugins.unified_voice.helpers.interruption import Decision, classify
 from usr.plugins.unified_voice.helpers import session_registry
 
@@ -231,12 +231,17 @@ class VoiceSession:
         # current turn so an interruption records only heard text.
         self.spoken_chunks: list[str] = []
         self.delivery = DeliveryLedger()
+        self.stream_turns: dict[str, dict[str, Any]] = {}
+        self.active_stream_key = ""
         self.barge_ducked = False
         self.barge_classify_task: asyncio.Task | None = None
+        self.playback_checkpoint_seq = 0
+        self.pending_playback_checkpoint: int | None = None
+        self.playback_checkpoint_event = asyncio.Event()
 
         # TTS queue populated by response_stream_chunk/end extensions. Keeping
         # synthesis out of the stream hook lets the LLM continue streaming text.
-        self._tts_queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        self._tts_queue: asyncio.Queue[tuple[str, str, str]] = asyncio.Queue()
         self._tts_worker_task: asyncio.Task | None = asyncio.create_task(self._tts_worker_loop())
 
     def _build_stt_engine(self, cfg: dict):
@@ -389,6 +394,60 @@ class VoiceSession:
             }
         await self._run_on_ws_loop(lambda: self.set_state(State.PROCESSING))
 
+    def begin_stream_turn(self, key: str, iteration: int) -> None:
+        if not key:
+            return
+        self.active_stream_key = key
+        self.stream_turns.setdefault(
+            key,
+            {
+                "key": key,
+                "iteration": int(iteration or 0),
+                "response": "",
+                "reasoning": "",
+                "stream_complete": False,
+                "history_id": "",
+                "log_no": None,
+            },
+        )
+
+    def record_stream_reasoning(self, key: str, full: str) -> None:
+        if key in self.stream_turns:
+            self.stream_turns[key]["reasoning"] = str(full or "")
+
+    def record_stream_response(self, key: str, full: str, loop_data: Any) -> None:
+        if key not in self.stream_turns:
+            return
+        self.stream_turns[key]["response"] = str(full or "")
+        item = (getattr(loop_data, "params_temporary", {}) or {}).get(
+            "log_item_generating"
+        )
+        if item is not None:
+            self.stream_turns[key]["log_no"] = getattr(item, "no", None)
+
+    def record_stream_log(self, key: str, loop_data: Any) -> None:
+        if key not in self.stream_turns:
+            return
+        item = (getattr(loop_data, "params_temporary", {}) or {}).get(
+            "log_item_generating"
+        )
+        if item is not None:
+            self.stream_turns[key]["log_no"] = getattr(item, "no", None)
+
+    def complete_stream_turn(self, key: str) -> None:
+        if key in self.stream_turns:
+            self.stream_turns[key]["stream_complete"] = True
+
+    def bind_stream_history(self, key: str, message_id: str) -> None:
+        if key in self.stream_turns and message_id:
+            self.stream_turns[key]["history_id"] = message_id
+
+    def _take_stream_turns(self) -> list[dict[str, Any]]:
+        turns = [dict(turn) for turn in self.stream_turns.values()]
+        self.stream_turns.clear()
+        self.active_stream_key = ""
+        return turns
+
     def _clear_voice_context(self):
         context_data = self._context_data()
         if context_data is None:
@@ -409,6 +468,8 @@ class VoiceSession:
         self.barge_silence_chunks = 0
         self.barge_last_verify_samples = 0
         self.barge_ducked = False
+        self.pending_playback_checkpoint = None
+        self.playback_checkpoint_event.clear()
         if clear_tail:
             self.barge_tail_buffer = np.array([], dtype=np.float32)
 
@@ -633,6 +694,14 @@ class VoiceSession:
         )
         self.barge_tail_buffer = np.array([], dtype=np.float32)
         await self.set_state(State.BARGE_IN)
+        # Progress frames and this acknowledgement are emitted in order by
+        # the worklet, so reaching the acknowledgement freezes an exact PCM
+        # sample boundary without relying on a network timing guess.
+        if self.pending_playback_checkpoint is not None:
+            try:
+                await asyncio.wait_for(self.playback_checkpoint_event.wait(), 0.75)
+            except asyncio.TimeoutError:
+                logger.warning("Timed out waiting for browser playback checkpoint")
         await self.interrupt_speaking()
         await self._start_listening(audio, include_preroll=False)
         if len(self.barge_tail_buffer):
@@ -734,7 +803,15 @@ class VoiceSession:
             if not self.barge_ducked:
                 self.barge_ducked = True
                 gain = float(self._rin_voice_config().get("barge_in_duck_gain") or 0.18)
-                await self.send_json({"type": "audio_duck", "gain": gain, "pause": True})
+                self.playback_checkpoint_seq += 1
+                self.pending_playback_checkpoint = self.playback_checkpoint_seq
+                self.playback_checkpoint_event.clear()
+                await self.send_json({
+                    "type": "audio_duck",
+                    "gain": gain,
+                    "pause": True,
+                    "checkpoint_id": self.pending_playback_checkpoint,
+                })
 
             commit_ms = int(self._rin_voice_config().get("barge_in_commit_ms") or BARGE_IN_MIN_SPEECH_MS)
             min_chunks = max(1, commit_ms // CHUNK_DURATION_MS)
@@ -809,16 +886,24 @@ class VoiceSession:
         except (TypeError, ValueError):
             return
 
+    def acknowledge_playback_checkpoint(self, checkpoint_id: int | str | None) -> None:
+        try:
+            checkpoint_id = int(checkpoint_id)
+        except (TypeError, ValueError):
+            return
+        if checkpoint_id == self.pending_playback_checkpoint:
+            self.playback_checkpoint_event.set()
+
     async def interrupt_speaking(self, record_interruption: bool = True):
         # Snapshot what was actually spoken so the LLM can see the cut-off
         # text in the next turn (with a clear marker). The chunks list is
         # cleared after recording so a future turn starts fresh.
         interrupted_generation = self.voice_generation
-        spoken = self.delivery.heard_text(interrupted_generation)
+        delivery_chunks = self.delivery.take_generation(interrupted_generation)
+        stream_turns = self._take_stream_turns()
         self.spoken_chunks = []
         self.pending_spoken_chunks.clear()
         self.played_tts_chunk_ids.clear()
-        self.delivery.reset()
         self.awaiting_playback_finish_generation = None
         if self.playback_finish_task and not self.playback_finish_task.done():
             self.playback_finish_task.cancel()
@@ -835,11 +920,41 @@ class VoiceSession:
         await self._restart_tts_worker()
         self._interrupt_agent_context()
 
-        if record_interruption and spoken and self.context and getattr(self.context, "log", None):
+        if record_interruption and self.context and getattr(self.context, "log", None):
             try:
-                self._log_interrupted(spoken)
+                transcribe = getattr(self.stt, "transcribe_pcm", None)
+                heard_by_turn, evidence = await asyncio.get_running_loop().run_in_executor(
+                    None,
+                    resolve_heard_turns,
+                    delivery_chunks,
+                    transcribe if callable(transcribe) else None,
+                )
+                phase = self._interruption_phase(stream_turns, delivery_chunks)
+                from usr.plugins.unified_voice.helpers.interruption_history import (
+                    preserve_interruption,
+                )
+
+                preserve_interruption(
+                    self.context,
+                    stream_turns,
+                    heard_by_turn,
+                    evidence,
+                    phase=phase,
+                )
             except Exception as exc:  # pragma: no cover - best effort
                 logger.warning("Failed to record interrupted text: %s", exc)
+
+    @staticmethod
+    def _interruption_phase(turns: list[dict[str, Any]], chunks: list[Any]) -> str:
+        if turns:
+            latest = turns[-1]
+            if latest.get("reasoning") and not latest.get("response"):
+                return "reasoning"
+            if not latest.get("stream_complete"):
+                return "generation"
+        if any(getattr(chunk, "played_samples", 0) for chunk in chunks):
+            return "playback"
+        return "processing"
 
     def _interrupt_agent_context(self):
         if not self.context:
@@ -855,41 +970,12 @@ class VoiceSession:
         except Exception as exc:
             logger.warning("Failed to interrupt Agent Zero task: %s", exc)
 
-    def _log_interrupted(self, spoken: str):
-        """Replace the generated answer with the prefix actually delivered."""
-        if not self.context:
-            return
-        agent = getattr(self.context, "agent0", None)
-        if not agent:
-            return
-        last_user = getattr(agent, "last_user_message", None)
-        last_user_sequence = int(getattr(last_user, "sequence", 0) or 0)
-        existing = None
-        for message in reversed(agent.history.all_messages()):
-            if int(getattr(message, "sequence", 0) or 0) <= last_user_sequence:
-                break
-            if getattr(message, "ai", False):
-                existing = message
-                break
-        rendered = agent.parse_prompt("fw.ai_response.md", message=spoken)
-        if existing is not None:
-            existing.content = rendered
-            existing.tokens = 0
-        else:
-            existing = agent.hist_add_ai_response(spoken)
-        self.context.log.log(
-            type="assistant",
-            heading="icon://record_voice_overlap Assistant speech interrupted",
-            content=spoken,
-            id=getattr(existing, "id", None),
-        )
-
     async def _tts_worker_loop(self):
         while True:
-            action, text = await self._tts_queue.get()
+            action, text, turn_key = await self._tts_queue.get()
             try:
                 if action == "speak":
-                    await self._speak_chunk(text)
+                    await self._speak_chunk(text, turn_key)
                 elif action == "end":
                     await self._finish_speaking()
             except asyncio.CancelledError:
@@ -900,17 +986,19 @@ class VoiceSession:
             finally:
                 self._tts_queue.task_done()
 
-    async def enqueue_tts(self, text: str):
+    async def enqueue_tts(self, text: str, turn_key: str = ""):
         text = str(text or "").strip()
         if self.closed or self.interrupted or not self.accepting_tts or not text:
             return
         self.agent_output_started = True
-        await self._run_on_ws_loop(lambda: self._tts_queue.put(("speak", text)))
+        await self._run_on_ws_loop(
+            lambda: self._tts_queue.put(("speak", text, str(turn_key or "")))
+        )
 
     async def enqueue_tts_end(self):
         if self.closed or self.interrupted or not self.accepting_tts:
             return
-        await self._run_on_ws_loop(lambda: self._tts_queue.put(("end", "")))
+        await self._run_on_ws_loop(lambda: self._tts_queue.put(("end", "", "")))
 
     async def handle_audio_chunk(self, data: bytes):
         """Process incoming PCM chunk from client."""
@@ -1063,6 +1151,8 @@ class VoiceSession:
         self.pending_spoken_chunks.clear()
         self.played_tts_chunk_ids.clear()
         self.delivery.reset()
+        self.stream_turns.clear()
+        self.active_stream_key = ""
         self.sent_audio_samples = 0
         self.awaiting_playback_finish_generation = None
         if self.playback_finish_task and not self.playback_finish_task.done():
@@ -1185,21 +1275,17 @@ class VoiceSession:
         injected = False
         if self.context:
             try:
-                from agent import UserMessage
-
                 # Store voice_session reference so response stream extensions
                 # can route TTS audio back to this WebSocket.
                 self._set_voice_context(transcript, verify_result)
                 self.accepting_tts = True
                 self.agent_output_started = False
                 agent_message = _config.format_transcript_for_agent(transcript)
-
-                msg = UserMessage(
-                    message=agent_message,
-                    attachments=[],
-                    system_message=[],
+                from usr.plugins.unified_voice.helpers.conversation import (
+                    deliver_transcript,
                 )
-                self.context.communicate(msg)
+
+                deliver_transcript(self.context, agent_message)
                 injected = True
                 logger.info("Injected transcript into agent context")
             except Exception as e:
@@ -1221,7 +1307,7 @@ class VoiceSession:
         cfg = _config.get_config()
         return _tts_runtime.synthesize_to_pcm16(text, cfg)
 
-    async def _speak_chunk(self, text: str):
+    async def _speak_chunk(self, text: str, turn_key: str = ""):
         """Synthesize and send one queued text chunk.
 
         Uses PocketTTS streaming via the worker subprocess when available.
@@ -1238,7 +1324,7 @@ class VoiceSession:
         chunk_id = self.tts_chunk_seq
         generation = self.voice_generation
         self.pending_spoken_chunks[chunk_id] = text
-        self.delivery.start(chunk_id, generation, text)
+        self.delivery.start(chunk_id, generation, text, turn_key)
 
         await self.send_json(
             {
@@ -1316,6 +1402,7 @@ class VoiceSession:
                     pcm = payload
                     if not pcm or self.interrupted:
                         continue
+                    self.delivery.append_audio(chunk_id, generation, pcm)
                     pending_pcm.extend(pcm)
                     while len(pending_pcm) >= chunk_size:
                         if self.interrupted or self.closed:
@@ -1401,6 +1488,8 @@ class VoiceSession:
         self.pending_spoken_chunks.clear()
         self.played_tts_chunk_ids.clear()
         self.delivery.reset()
+        self.stream_turns.clear()
+        self.active_stream_key = ""
         if not self.interrupted:
             await self.set_state(State.IDLE)
         self._clear_voice_context()
@@ -1526,6 +1615,10 @@ async def voice_websocket(websocket: WebSocket, context=None):
                             data.get("chunk_id"),
                             data.get("generation"),
                             data.get("played_samples"),
+                        )
+                    elif data.get("type") == "audio_checkpoint":
+                        session.acknowledge_playback_checkpoint(
+                            data.get("checkpoint_id")
                         )
                     elif data.get("type") == "audio_playback_finished":
                         await session.handle_playback_finished(data.get("generation"))

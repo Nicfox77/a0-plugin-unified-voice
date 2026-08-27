@@ -8,6 +8,14 @@ barge-in, and playback-aware history truncation.
 The default architecture is a lean cascade: the browser audio plane handles
 timing while Agent Zero remains the reasoning and tool layer. A GPU is not
 required. Smart Turn v3.2 is an 8 MB CPU model and runs only after silence.
+Active-call context tells the agent that input is ASR-derived and output is
+spoken, favors conversational replies, requests clarification when uncertain
+transcription changes intent, and preserves explicitly requested structured or
+visual output. Committed transcripts use Agent Zero's normal user-message log
+and history path with one shared ID, so voice turns survive reloads as visible
+user messages. For tool-backed work, the agent can speak one brief initial
+acknowledgement and occasional meaningful milestones while routine tool turns
+remain silent; the completed answer is plain spoken text.
 
 ## Providers
 
@@ -65,14 +73,25 @@ HTTP servers, independent of this plugin.
 
 ## Call behavior
 
+The call appears as a docked panel, so the chat remains visible and scrollable.
+Calls auto-resume and reconnect when the page regains visibility; supported browsers
+use a wake lock to keep the screen on during an active call.
 Incoming speech during assistant playback first ducks output. Silero VAD v6.2
 provides noise-resistant streaming speech probabilities, with the lightweight
 energy detector retained as a no-fail fallback. Short audio is
 transcribed and classified as a backchannel, command, or interruption. False
 interruptions resume playback; committed interruptions clear unheard audio and
-write only the word-boundary prefix backed by browser playback samples to chat
-history. Connected calls remain registered by context, so later background and
-subagent completion turns can be delivered without blocking the call.
+write only the source-word prefix backed by browser playback samples to chat
+history. The browser checkpoints its exact PCM position when playback is
+paused; the server transcribes that clean synthesized-audio prefix with the
+configured STT provider and aligns the final recognized word back to the
+assistant's source text. A proportional word-boundary estimate is retained only
+as a recorded fallback. The assistant row is permanently truncated, while an
+adjacent typed framework record preserves the interruption phase, reasoning,
+full generated audit text, exact last-heard word, and delivery evidence. Thus
+native provider replay cannot treat unheard output as delivered dialogue.
+Connected calls remain registered by context, so later background and subagent
+completion turns can be delivered without blocking the call.
 
 ## Configuration
 

@@ -9,6 +9,7 @@ from usr.plugins.unified_voice.helpers import session_registry
 BUFFER_KEY = "_voice_gateway_tts_buffers"
 FIRST_DONE_KEY = "_voice_gateway_tts_first_done"
 GENERATION_KEY = "voice_gateway_generation"
+TURN_KEY = "voice_gateway_stream_turn"
 
 
 def resolve(agent: Any, loop_data: Any = None) -> Any | None:
@@ -42,3 +43,17 @@ def clear(agent: Any) -> str:
     leftover = buffers(agent).pop(session_key, "")
     first_done(agent).pop(session_key, None)
     return leftover
+
+
+def begin_turn(agent: Any, loop_data: Any) -> str:
+    session = resolve(agent, loop_data)
+    if session is None:
+        return ""
+    key = f"{session.voice_generation}:{id(loop_data)}:{getattr(loop_data, 'iteration', 0)}"
+    loop_data.params_temporary[TURN_KEY] = key
+    session.begin_stream_turn(key, getattr(loop_data, "iteration", 0))
+    return key
+
+
+def turn_key(loop_data: Any) -> str:
+    return str((getattr(loop_data, "params_temporary", {}) or {}).get(TURN_KEY) or "")

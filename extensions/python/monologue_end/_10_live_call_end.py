@@ -13,5 +13,5 @@ class LiveCallEnd(Extension):
             return
         leftover = live_bridge.clear(self.agent)
         if leftover.strip():
-            await session.enqueue_tts(leftover)
+            await session.enqueue_tts(leftover, live_bridge.turn_key(loop_data))
         await session.end_speaking()

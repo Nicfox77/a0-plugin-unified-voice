@@ -14,4 +14,4 @@ class LiveCallFlush(Extension):
         leftover = live_bridge.clear(self.agent)
         final = text_processing.flush_final_chunk(leftover, {})
         if final.strip():
-            await session.enqueue_tts(final)
+            await session.enqueue_tts(final, live_bridge.turn_key(loop_data))

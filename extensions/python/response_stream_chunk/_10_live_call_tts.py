@@ -34,4 +34,4 @@ class LiveCallTTS(Extension):
         buffers[session_key] = remainder
         for item in chunks:
             if item.strip():
-                await session.enqueue_tts(item)
+                await session.enqueue_tts(item, live_bridge.turn_key(loop_data))
